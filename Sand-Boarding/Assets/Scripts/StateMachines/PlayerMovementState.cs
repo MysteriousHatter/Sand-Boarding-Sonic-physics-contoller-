@@ -4,13 +4,21 @@ using UnityEngine;
 public class PlayerMovementState : PlayerBaseState
 {
 
+    private float lastgroundSpeed;
+    private bool runToRollTransition = false;
+    private Vector2 lookInput;
     public PlayerMovementState(PlayerStateMachine playerStateMachine) : base(playerStateMachine)
     {
     }
 
     public override void Enter()
     {
-        playerStateMachine.inputReader.JumpEvent += OnJump;
+        playerStateMachine.isBall = false;
+        playerStateMachine.inputReader.JumpPressedEvent += OnJumpOrSpin;
+        playerStateMachine.animatorController.SetBool("Grounded", true);
+        playerStateMachine.animatorController.SetBool("Braking", false);
+        //playerStateMachine.inputReader.JumpReleaseEvent += OnJumpRelease
+
         playerStateMachine.collisionCheck.EnableGroundSensors();
         playerStateMachine.forceReciever.verticalVelocity = 0f;
 
@@ -19,20 +27,40 @@ public class PlayerMovementState : PlayerBaseState
 
     public override void Exit()
     {
-         playerStateMachine.inputReader.JumpEvent -= OnJump;
+         playerStateMachine.inputReader.JumpPressedEvent -= OnJumpOrSpin;
+         playerStateMachine.animatorController.SetBool("Braking", false);
+         //playerStateMachine.inputReader.JumpReleaseEvent -= OnJumpRelease;
     }
 
     public override void FixedTick(float fixedDeltaTime)
     {
             CollisionCheck collision = playerStateMachine.collisionCheck;
+            collision.UpdateHitbox(playerStateMachine.characterGameObject.transform.position);
+
 
             // Current-position check.
             collision.RefreshSensors(Vector2.zero);
 
+            // if(playerStateMachine.groundSpeed == 0f)
+            // {
+            //     playerStateMachine.SwitchState(new PlayerSpinDashState(playerStateMachine));
+            //     return;
+            // }
+
             if (!collision.isGrounded)
             {
+                Debug.Log("Switch to falling, this is the last ground speed: " + lastgroundSpeed);
                 DetachFromSurface();
                 playerStateMachine.SwitchState(new PlayerAirState(playerStateMachine));
+                return;
+            }
+
+            lookInput = playerStateMachine.inputReader.MovementValueY;
+            runToRollTransition = Mathf.Abs(playerStateMachine.groundSpeed) >= playerStateMachine.minSpeedToRoll && lookInput.y < -0.01f;
+            if(runToRollTransition)
+            {
+                Debug.Log("Switch to rolling");
+                playerStateMachine.SwitchState(new PlayerRollingState(playerStateMachine));
                 return;
             }
 
@@ -67,7 +95,29 @@ public class PlayerMovementState : PlayerBaseState
 
             Vector2 input = CalculateMovement2D();
 
+            bool isBraking = input.x != 0f && playerStateMachine.groundSpeed != 0f && Mathf.Sign(playerStateMachine.groundSpeed) != Mathf.Sign(input.x)
+                && Mathf.Abs(playerStateMachine.groundSpeed) >= playerStateMachine.TopSpeed;
+
+            playerStateMachine.animatorController.SetBool("Braking", isBraking);
+
             UpdateGroundSpeed(input.x, tangent, fixedDeltaTime);
+            UpdateLookAnimation();
+            playerStateMachine.UpdateRunAnimationSpeed();
+
+
+            if(playerStateMachine.animatorController != null)
+            {
+                playerStateMachine.animatorController.SetBool("IsMoving", Mathf.Abs(playerStateMachine.groundSpeed) > 0.01f);
+            }
+
+            // Face the direction of actual momentum, not the direction currently pressed.
+            playerStateMachine.UpdateMovementSprite(playerStateMachine.groundSpeed);
+
+            if (playerStateMachine.animatorController != null)
+            {
+                playerStateMachine.animatorController.SetFloat("Speed", Mathf.Abs(playerStateMachine.groundSpeed));
+            }
+
 
             Vector2 intendedDisplacement = tangent * playerStateMachine.groundSpeed * fixedDeltaTime;
             // Update the ground mode first.
@@ -131,9 +181,7 @@ public class PlayerMovementState : PlayerBaseState
             Vector2 finalDisplacement =
                 intendedDisplacement + snapCorrection;
 
-            MoveInPhysicsStep(
-                finalDisplacement / fixedDeltaTime,
-                fixedDeltaTime);
+            MoveInPhysicsStep(finalDisplacement / fixedDeltaTime, fixedDeltaTime);
 
             AlignToSurface(fixedDeltaTime);
     }
@@ -151,6 +199,7 @@ public class PlayerMovementState : PlayerBaseState
         
         Vector2 detachVelocity = tangent * playerStateMachine.groundSpeed + normal * outwardForce;
         playerStateMachine.forceReciever.SetImpact(detachVelocity);
+        playerStateMachine.airborneHorizontalVelocity = Vector2.zero;
 
         bool leavingFloor = playerStateMachine.collisionCheck.CurrentSurfaceState == CollisionCheck.SurfaceState.Floor;
 
@@ -160,10 +209,23 @@ public class PlayerMovementState : PlayerBaseState
     public override void Tick(float deltaTime)
     {
     }
+
+    private void UpdateLookAnimation()
+    {
+        Vector2 lookInput = playerStateMachine.inputReader.MovementValueY;
+        bool isStationary = Mathf.Abs(playerStateMachine.groundSpeed) <= 0.01f;
+        bool lookingUp = isStationary && lookInput.y > 0.01f;
+        bool lookingDown = isStationary && lookInput.y < -0.01f;
+
+        playerStateMachine.animatorController.SetBool("LookingUp", lookingUp);
+        Debug.Log("player ground speed: " + playerStateMachine.groundSpeed + ", lookingUp: " + lookingUp);
+        playerStateMachine.animatorController.SetBool("LookingDown", lookingDown);
+    }
+
     private Vector2 CalculateMovement2D()
     {
         // Read raw input and clamp so diagonal/analog never exceeds magnitude 1.
-        Vector2 input = playerStateMachine.inputReader.MovementValue;
+        Vector2 input = playerStateMachine.inputReader.MovementValueX;
         input = Vector2.ClampMagnitude(input, 1f);
 
         return Vector2.right * input.x;
@@ -176,15 +238,49 @@ public class PlayerMovementState : PlayerBaseState
         if (input != 0f)
         {
             bool isReversing = playerStateMachine.groundSpeed != 0f && Mathf.Sign(playerStateMachine.groundSpeed) != inputDirection;
-            float rate = isReversing ? playerStateMachine.Deceleration : playerStateMachine.Acceleration;
-            float targetSpeed = input * playerStateMachine.TopSpeed;
 
-            playerStateMachine.groundSpeed = Mathf.MoveTowards(playerStateMachine.groundSpeed, targetSpeed,rate * fixedDeltaTime);
+            if (isReversing)
+            {
+                // Apply deceleration toward zero
+                float oldSpeed = playerStateMachine.groundSpeed;
+
+                playerStateMachine.groundSpeed = Mathf.MoveTowards(
+                    playerStateMachine.groundSpeed,
+                    0f,
+                    playerStateMachine.Deceleration * fixedDeltaTime
+                );
+
+                // ⭐ Sonic Retro rule: if we crossed zero, snap to ±0.5
+                if (Mathf.Sign(oldSpeed) != Mathf.Sign(playerStateMachine.groundSpeed))
+                {
+                    playerStateMachine.groundSpeed = 0.5f * inputDirection;
+                }
+            }
+            else
+            {
+                // Do not pull downhill momentum back toward TopSpeed when input
+                // is held in the same direction.
+                float targetSpeed = inputDirection * Mathf.Max(
+                    Mathf.Abs(playerStateMachine.groundSpeed),
+                    Mathf.Abs(input) * playerStateMachine.TopSpeed);
+
+                playerStateMachine.groundSpeed = Mathf.MoveTowards(
+                    playerStateMachine.groundSpeed,
+                    targetSpeed,
+                    playerStateMachine.Acceleration * fixedDeltaTime
+                );
+            }
         }
         else
         {
-            playerStateMachine.groundSpeed = Mathf.MoveTowards(playerStateMachine.groundSpeed, 0f, playerStateMachine.Friction * fixedDeltaTime);
+            // No input → friction toward zero
+            playerStateMachine.groundSpeed = Mathf.MoveTowards(
+                playerStateMachine.groundSpeed,
+                0f,
+                playerStateMachine.Friction * fixedDeltaTime
+            );
         }
+
 
         // Apply slope acceleration AFTER accel/friction so it isn't immediately
         // overwritten by MoveTowards - this is what lets gravity actually speed
@@ -237,8 +333,20 @@ public class PlayerMovementState : PlayerBaseState
 
     
 
-    private void OnJump()
+    private void OnJumpOrSpin()
     {
-        playerStateMachine.SwitchState(new PlayerJumpState(playerStateMachine));
+        if(playerStateMachine.groundSpeed == 0f && lookInput.y < -0.01f)
+        {
+            playerStateMachine.SwitchState(new PlayerSpinDashState(playerStateMachine));
+            return;
+        }
+        else
+        {
+
+            playerStateMachine.SwitchState(new PlayerJumpState(playerStateMachine));
+            return;
+        }
     }
+
+
 }

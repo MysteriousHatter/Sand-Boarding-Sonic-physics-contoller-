@@ -8,10 +8,23 @@ public class PlayerAirState : PlayerBaseState
 
     public override void Enter()
     {
-        playerStateMachine.collisionCheck.EnableGroundSensors();
-        playerStateMachine.collisionCheck.ResetSurfaceState();
+        CollisionCheck collision = playerStateMachine.collisionCheck;
+        collision.ResetSurfaceState();
+        if (playerStateMachine.detachTimer > 0f)
+        {
+            playerStateMachine.airGroundSensorDisableTimer = playerStateMachine.airGroundSensorDisableDuration;
+            collision.DisableGroundSensors();
+        }
+        else
+        {
+            playerStateMachine.airGroundSensorDisableTimer = 0f;
+            collision.EnableGroundSensors();
+        }
 
         Rigidbody2D rigidbody = playerStateMachine.rb;
+        // PlayerJumpState.Enter()
+        playerStateMachine.animatorController.SetBool("Grounded", false);
+        playerStateMachine.animatorController.speed = 1f;
         if (rigidbody != null)
         {
             rigidbody.MoveRotation(0f);
@@ -27,19 +40,33 @@ public class PlayerAirState : PlayerBaseState
 
     public override void FixedTick(float fixedDeltaTime)
     {
-        Vector2 input = Vector2.ClampMagnitude(playerStateMachine.inputReader.MovementValue, 1f);
-        Vector2 horizontalMovement = Vector2.right
-            * input.x * playerStateMachine.FreeLookMovementSpeed;
+        Vector2 horizontalMovement = playerStateMachine.airborneHorizontalVelocity;
+
+        if(playerStateMachine.jumpReleasd && playerStateMachine.forceReciever.verticalVelocity > playerStateMachine.jumpReleaseCap)
+        {
+            playerStateMachine.forceReciever.verticalVelocity = playerStateMachine.jumpReleaseCap;
+            playerStateMachine.jumpReleasd = false;
+        }
 
         playerStateMachine.forceReciever.verticalVelocity -= playerStateMachine.gravity * fixedDeltaTime;
         playerStateMachine.forceReciever.verticalVelocity = Mathf.Max(playerStateMachine.forceReciever.verticalVelocity, -playerStateMachine.MaxFallSpeed);
 
-        Vector2 airVelocity = horizontalMovement
-            + playerStateMachine.forceReciever.impact
-            + Vector2.up * playerStateMachine.forceReciever.verticalVelocity;
+        Vector2 airVelocity = horizontalMovement + playerStateMachine.forceReciever.impact + Vector2.up * playerStateMachine.forceReciever.verticalVelocity;
 
         Vector2 intendedDisplacement = airVelocity * fixedDeltaTime;
         CollisionCheck collision = playerStateMachine.collisionCheck;
+
+        playerStateMachine.airGroundSensorDisableTimer = Mathf.Max(
+            0f,
+            playerStateMachine.airGroundSensorDisableTimer - fixedDeltaTime);
+        if (playerStateMachine.airGroundSensorDisableTimer > 0f)
+        {
+            collision.DisableGroundSensors();
+        }
+        else
+        {
+            collision.EnableGroundSensors();
+        }
 
         collision.RefreshPushSensors(intendedDisplacement);
 
@@ -92,6 +119,7 @@ public class PlayerAirState : PlayerBaseState
             // Prevent old airborne momentum from being reused next time.
             playerStateMachine.forceReciever.ClearImpact();
             playerStateMachine.forceReciever.verticalVelocity = 0f;
+            playerStateMachine.airborneHorizontalVelocity = Vector2.zero;
 
             playerStateMachine.SwitchState(new PlayerMovementState(playerStateMachine));
 
@@ -103,5 +131,6 @@ public class PlayerAirState : PlayerBaseState
 
     public override void Exit()
     {
+        playerStateMachine.collisionCheck.EnableGroundSensors();
     }
 }

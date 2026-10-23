@@ -144,24 +144,6 @@
                     "initialStateCheck": false
                 },
                 {
-                    "name": "Up Rotation",
-                    "type": "Button",
-                    "id": "0ecacff9-5794-4455-9feb-cfc1a5cce1f2",
-                    "expectedControlType": "Button",
-                    "processors": "",
-                    "interactions": "",
-                    "initialStateCheck": true
-                },
-                {
-                    "name": "Down Rotation",
-                    "type": "Button",
-                    "id": "98c69fc4-4193-4e8d-af50-d24e0e10f174",
-                    "expectedControlType": "",
-                    "processors": "",
-                    "interactions": "",
-                    "initialStateCheck": false
-                },
-                {
                     "name": "Speed Up/Slow Down",
                     "type": "Value",
                     "id": "838b9536-5e6e-4329-a0de-af62213209ab",
@@ -178,6 +160,15 @@
                     "processors": "",
                     "interactions": "",
                     "initialStateCheck": false
+                },
+                {
+                    "name": "Looking Up/Looking Down",
+                    "type": "Value",
+                    "id": "f2d9f1c0-98ff-4419-8801-7ad6367d53ba",
+                    "expectedControlType": "Vector2",
+                    "processors": "",
+                    "interactions": "",
+                    "initialStateCheck": true
                 }
             ],
             "bindings": [
@@ -189,28 +180,6 @@
                     "processors": "",
                     "groups": "",
                     "action": "Pause",
-                    "isComposite": false,
-                    "isPartOfComposite": false
-                },
-                {
-                    "name": "",
-                    "id": "be2f8543-9d11-41e2-9939-b15c2f9a140a",
-                    "path": "<Keyboard>/upArrow",
-                    "interactions": "",
-                    "processors": "",
-                    "groups": "",
-                    "action": "Up Rotation",
-                    "isComposite": false,
-                    "isPartOfComposite": false
-                },
-                {
-                    "name": "",
-                    "id": "b4f9125b-3a3a-4cbf-af6a-52d72472ed14",
-                    "path": "<Keyboard>/downArrow",
-                    "interactions": "",
-                    "processors": "",
-                    "groups": "",
-                    "action": "Down Rotation",
                     "isComposite": false,
                     "isPartOfComposite": false
                 },
@@ -257,6 +226,39 @@
                     "action": "Jump",
                     "isComposite": false,
                     "isPartOfComposite": false
+                },
+                {
+                    "name": "2D Vector",
+                    "id": "551c9ef8-abda-4158-96ef-5d587335da53",
+                    "path": "2DVector",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "",
+                    "action": "Looking Up/Looking Down",
+                    "isComposite": true,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "Up",
+                    "id": "7cf667a0-7046-4823-8cc9-21a0f0dd7884",
+                    "path": "<Keyboard>/upArrow",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "",
+                    "action": "Looking Up/Looking Down",
+                    "isComposite": false,
+                    "isPartOfComposite": true
+                },
+                {
+                    "name": "Down",
+                    "id": "4935ad67-44e9-4f5a-b149-01dec5dab154",
+                    "path": "<Keyboard>/downArrow",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "",
+                    "action": "Looking Up/Looking Down",
+                    "isComposite": false,
+                    "isPartOfComposite": true
                 }
             ]
         },
@@ -268,7 +270,7 @@
                     "name": "Restart",
                     "type": "Button",
                     "id": "1bdfa7e7-d032-4153-8099-71a9aff883e2",
-                    "expectedControlType": "Button",
+                    "expectedControlType": "",
                     "processors": "",
                     "interactions": "",
                     "initialStateCheck": true

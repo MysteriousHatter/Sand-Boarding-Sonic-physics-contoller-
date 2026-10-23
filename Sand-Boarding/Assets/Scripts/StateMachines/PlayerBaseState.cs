@@ -10,19 +10,6 @@ public abstract class PlayerBaseState : State
         this.playerStateMachine = playerStateMachine;
     }
 
-    protected void Move(UnityEngine.Vector2 motion, float deltaTime)
-    {
-        // Add horizontal and vertical motion to velocity.
-        playerStateMachine.Velocity.x = motion.x;
-        playerStateMachine.Velocity.y = motion.y;
-
-        // Vertical velocity is already updated by gravity or jump.
-        UnityEngine.Vector2 finalVelocity = playerStateMachine.Velocity;
-
-        // Apply full precision movement to avoid step-wise jitter.
-        UnityEngine.Vector3 displacement = new UnityEngine.Vector3(finalVelocity.x, finalVelocity.y, 0f) * deltaTime;
-        playerStateMachine.characterGameObject.transform.position += displacement;
-    }
 
     protected void MoveInPhysicsStep(Vector2 motion, float fixedDeltaTime)
     {
@@ -62,10 +49,4 @@ public abstract class PlayerBaseState : State
 
         playerStateMachine.characterGameObject.transform.position += (Vector3)displacement;
     }
-
-    protected void SnapToPlatform()
-    {
-        
-    }
-    
 }

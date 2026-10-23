@@ -1,4 +1,6 @@
 using UnityEngine;
+using UnityEngine.Serialization;
+using System.Collections.Generic;
 
 
 public struct SensorContact
@@ -31,14 +33,21 @@ public class CollisionCheck : MonoBehaviour
     [SerializeField] private Transform raycastOrigin;
     [SerializeField] private float raycastHorizontalDistance = 0.1f;
     [SerializeField] private float groundSensorVerticalOffset;
+    [SerializeField] private PlayerStateMachine playerStateMachine;
     [SerializeField, Min(0f)] private float raycastVerticalDistance = 1f;
     [SerializeField] private float rayCastDistance = 0.1f;
     [SerializeField] private float ceilingSensorVerticalOffset = 0.5f;
     [SerializeField, Min(0f)] private float sensorSwitchTolerance = 0.05f;
-    [SerializeField, Min(0f)] private float surfaceOffset = 0.2f;
+    [SerializeField, Min(0f)] private float movementSurfaceOffset = 0.2f;
+    [SerializeField, Min(0f)] private float rollingSurfaceOffset = 0.05f;
     [SerializeField, Min(0f)] private float penetrationRecoveryDistance = 0.25f;
     [SerializeField, Min(0f)] private float maxGroundSnapDistance = 0.25f;
     [SerializeField] private float pushRayDistance = 0.2f;
+    [SerializeField, Min(0f)] private float ballHeight = 0.5f;
+    [SerializeField, Min(0f)] private float ballWidth = 0.5f;
+    [SerializeField, Min(0f)] private float standingHeight = 1.0f;
+    [SerializeField, Min(0f)] private float standingWidth = 0.5f;
+    [SerializeField] private Vector2 hitboxCenterOffset;
     [SerializeField] private float pushSensorHeight = 0.3f; // vertical offset above raycastOrigin, along world up
     [SerializeField, Range(0f, 15f)] private float pushSensorAngleTolerance = 5f; // slack around 0/90/180/270
     [SerializeField, Range(-1f, 1f)] private float floorAlignmentThreshold = 0.3f;
@@ -46,17 +55,41 @@ public class CollisionCheck : MonoBehaviour
     private float normalBlendDistance = 0.25f;
     [SerializeField, Range(0f, 90f)]
     private float normalBlendMaxAngle = 60f;
-    RaycastHit2D pushHitLeft;
-    RaycastHit2D pushHitRight;
+    private float curWidth;
+    private float curHeight;
+    public RaycastHit2D pushHitLeft;
+    public RaycastHit2D pushHitRight;
+    [HideInInspector] public Bounds bounds;
+
+    [Header("Overlap Circle Settings")]
+    public float groundCheckRadius = 0.3f;
+    [SerializeField, Min(0f), Tooltip("Radius used by the trigger overlap check while the player is in ball form.")]
+    private float ballGroundCheckRadius = 0.5f;
+    public LayerMask groundMask;
+
+    private Collider2D[] overlapHits;
+    private Vector2 groundCheckOrigin;
+    private float ActiveGroundCheckRadius =>
+        playerStateMachine != null && playerStateMachine.isBall
+            ? ballGroundCheckRadius
+            : groundCheckRadius;
+
+    [HideInInspector] public HashSet<Collider2D> triggersLastFrame = new HashSet<Collider2D>();
+    [HideInInspector] public HashSet<Collider2D> triggersThisFrame = new HashSet<Collider2D>();
+
+
+    private RaycastHit2D lastHit;
 
     public bool IsTouchingWallLeft { get; private set; }
     public bool IsTouchingWallRight { get; private set; }
     public float PushDistanceLeft { get; private set; } = float.PositiveInfinity;
     public float PushDistanceRight { get; private set; } = float.PositiveInfinity;
 
-    public float SurfaceOffset => surfaceOffset;
+    public float SurfaceOffset => movementSurfaceOffset;
+    public float RollingSurfaceOffset => rollingSurfaceOffset;
 
     public bool isGrounded {get; private set;}
+    private bool groundSensorsEnabled = true;
     private bool useCeilingSensors;
     private bool isCeilingDetected;
     public Vector2 SurfaceNormal { get; private set; } = Vector2.up;
@@ -70,6 +103,14 @@ public class CollisionCheck : MonoBehaviour
 
     public void RefreshSensors(Vector2 predictedOffset)
     {
+        if (!groundSensorsEnabled)
+        {
+            isGrounded = false;
+            PrimaryGroundSensor = default;
+            SecondaryGroundSensor = default;
+            return;
+        }
+
         if (raycastOrigin == null)
         {
             return;
@@ -152,9 +193,18 @@ public class CollisionCheck : MonoBehaviour
 
     public void EnableGroundSensors()
     {
+        groundSensorsEnabled = true;
         useCeilingSensors = false;
         isCeilingDetected = false;
         CeilingDistance = float.PositiveInfinity;
+    }
+
+    public void DisableGroundSensors()
+    {
+        groundSensorsEnabled = false;
+        isGrounded = false;
+        PrimaryGroundSensor = default;
+        SecondaryGroundSensor = default;
     }
 
     public void EnableCeilingSensors()
@@ -234,7 +284,7 @@ public class CollisionCheck : MonoBehaviour
             return false;
         }
 
-        return contact.signedDistance >= -penetrationRecoveryDistance && contact.signedDistance <= surfaceOffset + maxGroundSnapDistance;
+        return contact.signedDistance >= -penetrationRecoveryDistance && contact.signedDistance <= movementSurfaceOffset + maxGroundSnapDistance;
     }
 
     private void SelectGroundSensors(SensorContact sensorA, SensorContact sensorB, Vector2 castDirection)
@@ -392,6 +442,28 @@ public class CollisionCheck : MonoBehaviour
         return default;
     }
 
+    public void UpdateHitbox(Vector2 position)
+    {
+        triggersThisFrame.Clear();
+        groundCheckOrigin = position;
+
+        Collider2D[] hits = Physics2D.OverlapCircleAll(
+            groundCheckOrigin,
+            ActiveGroundCheckRadius,
+            groundMask
+        );
+        foreach (var hit in hits)
+        {
+            if (hit.isTrigger)
+                {
+                    Debug.LogWarning($"OverlapCircle hit a trigger collider: {hit.name}. This may cause unexpected behavior.");
+                    triggersThisFrame.Add(hit);
+                }
+            }
+
+    }
+
+
     private SensorContact CreateContact(RaycastHit2D hit, Vector2 castDirection, float signedDistance)
     {
         Vector2 normal = hit.normal;
@@ -412,13 +484,15 @@ public class CollisionCheck : MonoBehaviour
         };
     }
 
+    
+
 private float GroundProbeDistance
 {
     get
     {
         return Mathf.Max(
             rayCastDistance,
-            surfaceOffset + maxGroundSnapDistance);
+            movementSurfaceOffset + maxGroundSnapDistance);
     }
 }
 
@@ -447,6 +521,20 @@ private float GroundProbeDistance
     }
 private void OnDrawGizmos()
 {
+    if (playerStateMachine != null && playerStateMachine.characterGameObject != null)
+    {
+        Transform characterTransform = playerStateMachine.characterGameObject.transform;
+        Vector3 characterPosition = characterTransform.position;
+        Vector3 hitboxCenter = characterPosition + characterTransform.TransformVector(hitboxCenterOffset);
+
+        Gizmos.color = Color.yellow;
+        Gizmos.DrawLine(characterPosition, hitboxCenter);
+        Gizmos.DrawWireSphere(hitboxCenter, 0.05f);
+    }
+
+    Gizmos.color = Color.green;
+    Gizmos.DrawWireCube(bounds.center, bounds.size);
+
     if (raycastOrigin == null)
     {
         return;
@@ -500,8 +588,35 @@ private void OnDrawGizmos()
     Gizmos.DrawWireSphere(pushAnchor, 0.025f);
 
     DrawPushSensorGizmo(pushAnchor, Vector2.left, pushHitLeft, IsTouchingWallLeft);
-
     DrawPushSensorGizmo(pushAnchor, Vector2.right, pushHitRight, IsTouchingWallRight);
+
+    // ============================================================
+    // === NEW: OVERLAP SPHERE (CIRCLE) VISUALIZATION =============
+    // ============================================================
+
+    Gizmos.color = Color.yellow;
+    Gizmos.DrawWireSphere(groundCheckOrigin, ActiveGroundCheckRadius);
+
+    // If we hit something, draw each hit point
+    if (overlapHits != null)
+    {
+        foreach (var hit in overlapHits)
+        {
+            if (hit != null)
+            {
+                Vector2 closest = hit.ClosestPoint(groundCheckOrigin);
+
+                Gizmos.color = Color.green;
+                Gizmos.DrawSphere(closest, 0.05f);
+
+                // Draw normal (approx)
+                Vector2 normal = (groundCheckOrigin - closest).normalized;
+
+                Gizmos.color = Color.cyan;
+                Gizmos.DrawLine(closest, closest + normal * 0.4f);
+            }
+        }
+    }
 }
 
 private void DrawSensorGizmo(Vector2 anchor, Vector2 direction, Color forwardColor, Color recoveryColor)
@@ -520,7 +635,7 @@ private void DrawSensorGizmo(Vector2 anchor, Vector2 direction, Color forwardCol
 
         // Desired surface-offset position.
         Gizmos.color = Color.yellow;
-        Gizmos.DrawWireSphere(anchor + direction * surfaceOffset, 0.02f);
+        Gizmos.DrawWireSphere(anchor + direction * movementSurfaceOffset, 0.02f);
     }
 
         // isWall reflects IsGenuineWall's angle-tolerance filter, not just
@@ -594,4 +709,3 @@ private void DrawSensorGizmo(Vector2 anchor, Vector2 direction, Color forwardCol
         }
     }
 }
-

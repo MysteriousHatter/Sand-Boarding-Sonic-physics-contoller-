@@ -230,24 +230,6 @@ public partial class @PlayerControls: IInputActionCollection2, IDisposable
                     ""initialStateCheck"": false
                 },
                 {
-                    ""name"": ""Up Rotation"",
-                    ""type"": ""Button"",
-                    ""id"": ""0ecacff9-5794-4455-9feb-cfc1a5cce1f2"",
-                    ""expectedControlType"": ""Button"",
-                    ""processors"": """",
-                    ""interactions"": """",
-                    ""initialStateCheck"": true
-                },
-                {
-                    ""name"": ""Down Rotation"",
-                    ""type"": ""Button"",
-                    ""id"": ""98c69fc4-4193-4e8d-af50-d24e0e10f174"",
-                    ""expectedControlType"": """",
-                    ""processors"": """",
-                    ""interactions"": """",
-                    ""initialStateCheck"": false
-                },
-                {
                     ""name"": ""Speed Up/Slow Down"",
                     ""type"": ""Value"",
                     ""id"": ""838b9536-5e6e-4329-a0de-af62213209ab"",
@@ -264,6 +246,15 @@ public partial class @PlayerControls: IInputActionCollection2, IDisposable
                     ""processors"": """",
                     ""interactions"": """",
                     ""initialStateCheck"": false
+                },
+                {
+                    ""name"": ""Looking Up/Looking Down"",
+                    ""type"": ""Value"",
+                    ""id"": ""f2d9f1c0-98ff-4419-8801-7ad6367d53ba"",
+                    ""expectedControlType"": ""Vector2"",
+                    ""processors"": """",
+                    ""interactions"": """",
+                    ""initialStateCheck"": true
                 }
             ],
             ""bindings"": [
@@ -275,28 +266,6 @@ public partial class @PlayerControls: IInputActionCollection2, IDisposable
                     ""processors"": """",
                     ""groups"": """",
                     ""action"": ""Pause"",
-                    ""isComposite"": false,
-                    ""isPartOfComposite"": false
-                },
-                {
-                    ""name"": """",
-                    ""id"": ""be2f8543-9d11-41e2-9939-b15c2f9a140a"",
-                    ""path"": ""<Keyboard>/upArrow"",
-                    ""interactions"": """",
-                    ""processors"": """",
-                    ""groups"": """",
-                    ""action"": ""Up Rotation"",
-                    ""isComposite"": false,
-                    ""isPartOfComposite"": false
-                },
-                {
-                    ""name"": """",
-                    ""id"": ""b4f9125b-3a3a-4cbf-af6a-52d72472ed14"",
-                    ""path"": ""<Keyboard>/downArrow"",
-                    ""interactions"": """",
-                    ""processors"": """",
-                    ""groups"": """",
-                    ""action"": ""Down Rotation"",
                     ""isComposite"": false,
                     ""isPartOfComposite"": false
                 },
@@ -343,6 +312,39 @@ public partial class @PlayerControls: IInputActionCollection2, IDisposable
                     ""action"": ""Jump"",
                     ""isComposite"": false,
                     ""isPartOfComposite"": false
+                },
+                {
+                    ""name"": ""2D Vector"",
+                    ""id"": ""551c9ef8-abda-4158-96ef-5d587335da53"",
+                    ""path"": ""2DVector"",
+                    ""interactions"": """",
+                    ""processors"": """",
+                    ""groups"": """",
+                    ""action"": ""Looking Up/Looking Down"",
+                    ""isComposite"": true,
+                    ""isPartOfComposite"": false
+                },
+                {
+                    ""name"": ""Up"",
+                    ""id"": ""7cf667a0-7046-4823-8cc9-21a0f0dd7884"",
+                    ""path"": ""<Keyboard>/upArrow"",
+                    ""interactions"": """",
+                    ""processors"": """",
+                    ""groups"": """",
+                    ""action"": ""Looking Up/Looking Down"",
+                    ""isComposite"": false,
+                    ""isPartOfComposite"": true
+                },
+                {
+                    ""name"": ""Down"",
+                    ""id"": ""4935ad67-44e9-4f5a-b149-01dec5dab154"",
+                    ""path"": ""<Keyboard>/downArrow"",
+                    ""interactions"": """",
+                    ""processors"": """",
+                    ""groups"": """",
+                    ""action"": ""Looking Up/Looking Down"",
+                    ""isComposite"": false,
+                    ""isPartOfComposite"": true
                 }
             ]
         },
@@ -354,7 +356,7 @@ public partial class @PlayerControls: IInputActionCollection2, IDisposable
                     ""name"": ""Restart"",
                     ""type"": ""Button"",
                     ""id"": ""1bdfa7e7-d032-4153-8099-71a9aff883e2"",
-                    ""expectedControlType"": ""Button"",
+                    ""expectedControlType"": """",
                     ""processors"": """",
                     ""interactions"": """",
                     ""initialStateCheck"": true
@@ -458,10 +460,9 @@ public partial class @PlayerControls: IInputActionCollection2, IDisposable
         // Controls
         m_Controls = asset.FindActionMap("Controls", throwIfNotFound: true);
         m_Controls_Pause = m_Controls.FindAction("Pause", throwIfNotFound: true);
-        m_Controls_UpRotation = m_Controls.FindAction("Up Rotation", throwIfNotFound: true);
-        m_Controls_DownRotation = m_Controls.FindAction("Down Rotation", throwIfNotFound: true);
         m_Controls_SpeedUpSlowDown = m_Controls.FindAction("Speed Up/Slow Down", throwIfNotFound: true);
         m_Controls_Jump = m_Controls.FindAction("Jump", throwIfNotFound: true);
+        m_Controls_LookingUpLookingDown = m_Controls.FindAction("Looking Up/Looking Down", throwIfNotFound: true);
         // Testing
         m_Testing = asset.FindActionMap("Testing", throwIfNotFound: true);
         m_Testing_Restart = m_Testing.FindAction("Restart", throwIfNotFound: true);
@@ -704,10 +705,9 @@ public partial class @PlayerControls: IInputActionCollection2, IDisposable
     private readonly InputActionMap m_Controls;
     private List<IControlsActions> m_ControlsActionsCallbackInterfaces = new List<IControlsActions>();
     private readonly InputAction m_Controls_Pause;
-    private readonly InputAction m_Controls_UpRotation;
-    private readonly InputAction m_Controls_DownRotation;
     private readonly InputAction m_Controls_SpeedUpSlowDown;
     private readonly InputAction m_Controls_Jump;
+    private readonly InputAction m_Controls_LookingUpLookingDown;
     /// <summary>
     /// Provides access to input actions defined in input action map "Controls".
     /// </summary>
@@ -724,14 +724,6 @@ public partial class @PlayerControls: IInputActionCollection2, IDisposable
         /// </summary>
         public InputAction @Pause => m_Wrapper.m_Controls_Pause;
         /// <summary>
-        /// Provides access to the underlying input action "Controls/UpRotation".
-        /// </summary>
-        public InputAction @UpRotation => m_Wrapper.m_Controls_UpRotation;
-        /// <summary>
-        /// Provides access to the underlying input action "Controls/DownRotation".
-        /// </summary>
-        public InputAction @DownRotation => m_Wrapper.m_Controls_DownRotation;
-        /// <summary>
         /// Provides access to the underlying input action "Controls/SpeedUpSlowDown".
         /// </summary>
         public InputAction @SpeedUpSlowDown => m_Wrapper.m_Controls_SpeedUpSlowDown;
@@ -739,6 +731,10 @@ public partial class @PlayerControls: IInputActionCollection2, IDisposable
         /// Provides access to the underlying input action "Controls/Jump".
         /// </summary>
         public InputAction @Jump => m_Wrapper.m_Controls_Jump;
+        /// <summary>
+        /// Provides access to the underlying input action "Controls/LookingUpLookingDown".
+        /// </summary>
+        public InputAction @LookingUpLookingDown => m_Wrapper.m_Controls_LookingUpLookingDown;
         /// <summary>
         /// Provides access to the underlying input action map instance.
         /// </summary>
@@ -768,18 +764,15 @@ public partial class @PlayerControls: IInputActionCollection2, IDisposable
             @Pause.started += instance.OnPause;
             @Pause.performed += instance.OnPause;
             @Pause.canceled += instance.OnPause;
-            @UpRotation.started += instance.OnUpRotation;
-            @UpRotation.performed += instance.OnUpRotation;
-            @UpRotation.canceled += instance.OnUpRotation;
-            @DownRotation.started += instance.OnDownRotation;
-            @DownRotation.performed += instance.OnDownRotation;
-            @DownRotation.canceled += instance.OnDownRotation;
             @SpeedUpSlowDown.started += instance.OnSpeedUpSlowDown;
             @SpeedUpSlowDown.performed += instance.OnSpeedUpSlowDown;
             @SpeedUpSlowDown.canceled += instance.OnSpeedUpSlowDown;
             @Jump.started += instance.OnJump;
             @Jump.performed += instance.OnJump;
             @Jump.canceled += instance.OnJump;
+            @LookingUpLookingDown.started += instance.OnLookingUpLookingDown;
+            @LookingUpLookingDown.performed += instance.OnLookingUpLookingDown;
+            @LookingUpLookingDown.canceled += instance.OnLookingUpLookingDown;
         }
 
         /// <summary>
@@ -794,18 +787,15 @@ public partial class @PlayerControls: IInputActionCollection2, IDisposable
             @Pause.started -= instance.OnPause;
             @Pause.performed -= instance.OnPause;
             @Pause.canceled -= instance.OnPause;
-            @UpRotation.started -= instance.OnUpRotation;
-            @UpRotation.performed -= instance.OnUpRotation;
-            @UpRotation.canceled -= instance.OnUpRotation;
-            @DownRotation.started -= instance.OnDownRotation;
-            @DownRotation.performed -= instance.OnDownRotation;
-            @DownRotation.canceled -= instance.OnDownRotation;
             @SpeedUpSlowDown.started -= instance.OnSpeedUpSlowDown;
             @SpeedUpSlowDown.performed -= instance.OnSpeedUpSlowDown;
             @SpeedUpSlowDown.canceled -= instance.OnSpeedUpSlowDown;
             @Jump.started -= instance.OnJump;
             @Jump.performed -= instance.OnJump;
             @Jump.canceled -= instance.OnJump;
+            @LookingUpLookingDown.started -= instance.OnLookingUpLookingDown;
+            @LookingUpLookingDown.performed -= instance.OnLookingUpLookingDown;
+            @LookingUpLookingDown.canceled -= instance.OnLookingUpLookingDown;
         }
 
         /// <summary>
@@ -1107,20 +1097,6 @@ public partial class @PlayerControls: IInputActionCollection2, IDisposable
         /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
         void OnPause(InputAction.CallbackContext context);
         /// <summary>
-        /// Method invoked when associated input action "Up Rotation" is either <see cref="UnityEngine.InputSystem.InputAction.started" />, <see cref="UnityEngine.InputSystem.InputAction.performed" /> or <see cref="UnityEngine.InputSystem.InputAction.canceled" />.
-        /// </summary>
-        /// <seealso cref="UnityEngine.InputSystem.InputAction.started" />
-        /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
-        /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
-        void OnUpRotation(InputAction.CallbackContext context);
-        /// <summary>
-        /// Method invoked when associated input action "Down Rotation" is either <see cref="UnityEngine.InputSystem.InputAction.started" />, <see cref="UnityEngine.InputSystem.InputAction.performed" /> or <see cref="UnityEngine.InputSystem.InputAction.canceled" />.
-        /// </summary>
-        /// <seealso cref="UnityEngine.InputSystem.InputAction.started" />
-        /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
-        /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
-        void OnDownRotation(InputAction.CallbackContext context);
-        /// <summary>
         /// Method invoked when associated input action "Speed Up/Slow Down" is either <see cref="UnityEngine.InputSystem.InputAction.started" />, <see cref="UnityEngine.InputSystem.InputAction.performed" /> or <see cref="UnityEngine.InputSystem.InputAction.canceled" />.
         /// </summary>
         /// <seealso cref="UnityEngine.InputSystem.InputAction.started" />
@@ -1134,6 +1110,13 @@ public partial class @PlayerControls: IInputActionCollection2, IDisposable
         /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
         /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
         void OnJump(InputAction.CallbackContext context);
+        /// <summary>
+        /// Method invoked when associated input action "Looking Up/Looking Down" is either <see cref="UnityEngine.InputSystem.InputAction.started" />, <see cref="UnityEngine.InputSystem.InputAction.performed" /> or <see cref="UnityEngine.InputSystem.InputAction.canceled" />.
+        /// </summary>
+        /// <seealso cref="UnityEngine.InputSystem.InputAction.started" />
+        /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
+        /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
+        void OnLookingUpLookingDown(InputAction.CallbackContext context);
     }
     /// <summary>
     /// Interface to implement callback methods for all input action callbacks associated with input actions defined by "Testing" which allows adding and removing callbacks.

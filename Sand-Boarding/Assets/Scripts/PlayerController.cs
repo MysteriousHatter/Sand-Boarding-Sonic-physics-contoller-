@@ -135,8 +135,6 @@ public class PlayerController : MonoBehaviour
         LeftFinisher = playerControls.Tricks.TrickFinisherLeft;
         RightFinisher = playerControls.Tricks.TrickFinisherRight;
 
-        playerControls.Controls.UpRotation.performed += context => StartCoroutine(RotatePlayer(-1));
-        playerControls.Controls.DownRotation.performed += context => StartCoroutine(RotatePlayer(1));
         // Bind input actions for moving left and right
         playerControls.Controls.SpeedUpSlowDown.performed += context => horizontalInput = context.ReadValue<float>();
         playerControls.Controls.SpeedUpSlowDown.canceled += context => horizontalInput = 0f; // Reset when no input
