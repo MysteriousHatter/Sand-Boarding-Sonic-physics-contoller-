@@ -2,6 +2,8 @@ using UnityEngine;
 
 public class PlayerRollingState : PlayerBaseState
 {
+    private Vector2 previousSurfaceTangent = Vector2.right;
+
     public PlayerRollingState(PlayerStateMachine playerStateMachine) : base(playerStateMachine)
     {
     }
@@ -9,6 +11,7 @@ public class PlayerRollingState : PlayerBaseState
     public override void Enter()
     {
         playerStateMachine.isBall = true;
+        previousSurfaceTangent = playerStateMachine.characterGameObject.transform.right;
         playerStateMachine.inputReader.JumpPressedEvent += OnJump;
         playerStateMachine.animatorController.SetBool("Grounded", false);
         playerStateMachine.animatorController.SetBool("Braking", false);
@@ -64,10 +67,11 @@ public class PlayerRollingState : PlayerBaseState
             Vector2 normal = collision.SurfaceNormal;
             Vector2 tangent = Vector2.Perpendicular(normal);
 
-            if (Vector2.Dot(tangent, playerStateMachine.characterGameObject.transform.right) < 0f)
+            if (Vector2.Dot(tangent, previousSurfaceTangent) < 0f)
             {
                 tangent = -tangent;
             }
+            previousSurfaceTangent = tangent;
 
             Vector2 input = CalculateMovement2D();
 
@@ -86,37 +90,23 @@ public class PlayerRollingState : PlayerBaseState
                 playerStateMachine.RollXSpeedCap);
 
             Vector2 intendedDisplacement = rollingVelocity * fixedDeltaTime;
+
+            CollisionCheck collisionCheck = playerStateMachine.collisionCheck;
+            collisionCheck.RefreshPushSensors(intendedDisplacement);
+
+            bool wallAhead =
+                (rollingVelocity.x > 0f && collisionCheck.IsTouchingWallRight) ||
+                (rollingVelocity.x < 0f && collisionCheck.IsTouchingWallLeft);
+
+            if (wallAhead)
+            {
+                intendedDisplacement.x = 0f;
+                playerStateMachine.groundSpeed = 0f;
+            }
+
             // Update the ground mode first.
             collision.RefreshSensors(intendedDisplacement);
 
-            // Get current-frame push information before reading it.
-            collision.RefreshPushSensors(intendedDisplacement);
-            // A horizontal ray pointing into the current supporting wall // should not stop surface movement.
-            bool leftIsGroundSupport = collision.isGrounded && collision.CurrentSurfaceState == CollisionCheck.SurfaceState.WALL_L;
-
-            bool rightIsGroundSupport = collision.isGrounded && collision.CurrentSurfaceState == CollisionCheck.SurfaceState.WALL_R;
-
-            bool displacementWasClamped = false;
-
-            if (intendedDisplacement.x > 0f && collision.IsTouchingWallRight && !rightIsGroundSupport && collision.PushDistanceRight < intendedDisplacement.x)
-            {
-                intendedDisplacement.x = collision.PushDistanceRight;
-                playerStateMachine.groundSpeed = 0f;
-                displacementWasClamped = true;
-            }
-            else if (intendedDisplacement.x < 0f && collision.IsTouchingWallLeft && !leftIsGroundSupport && collision.PushDistanceLeft < -intendedDisplacement.x)
-            {
-                intendedDisplacement.x = -collision.PushDistanceLeft;
-                playerStateMachine.groundSpeed = 0f;
-                displacementWasClamped = true;
-            }
-
-            // If an actual obstacle changed the destination,
-            // refresh the ground sensors using the corrected displacement.
-            if (displacementWasClamped)
-            {
-                collision.RefreshSensors(intendedDisplacement);
-            }
 
             if (!collision.isGrounded)
             {
@@ -147,6 +137,9 @@ public class PlayerRollingState : PlayerBaseState
             Vector2 finalDisplacement =
                 intendedDisplacement + snapCorrection;
 
+            // Push sensors handle real walls. A rigidbody cast can also
+            // detect the supporting ground during terrain snap correction,
+            // so it must not be used to reset rolling momentum.
             MoveInPhysicsStep(finalDisplacement / fixedDeltaTime, fixedDeltaTime);
             AlignToSurface(fixedDeltaTime);
     }

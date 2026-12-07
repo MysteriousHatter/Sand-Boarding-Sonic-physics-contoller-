@@ -132,7 +132,7 @@ public class PlayerStateMachine : StateMachine
             return;
         }
 
-        characterSpriteRenderer.flipX = (horizontalInput < 0.5f) != movingSpriteFacesLeft;
+        characterSpriteRenderer.flipX = (horizontalInput < 0f) != movingSpriteFacesLeft;
     }
 
     public float GetFacingDirection()

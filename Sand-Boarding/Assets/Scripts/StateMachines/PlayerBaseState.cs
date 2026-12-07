@@ -11,12 +11,13 @@ public abstract class PlayerBaseState : State
     }
 
 
-    protected void MoveInPhysicsStep(Vector2 motion, float fixedDeltaTime)
+    protected bool MoveInPhysicsStep(Vector2 motion, float fixedDeltaTime)
     {
         playerStateMachine.Velocity = motion;
 
         Vector2 displacement = playerStateMachine.Velocity * fixedDeltaTime;
         Rigidbody2D rigidbody = playerStateMachine.rb;
+        bool wasBlocked = false;
 
         if (rigidbody != null)
         {
@@ -26,6 +27,7 @@ public abstract class PlayerBaseState : State
                 ContactFilter2D collisionFilter = new ContactFilter2D
                 {
                     useLayerMask = false,
+                    layerMask = playerStateMachine.collisionCheck.groundLayer,
                     useTriggers = false
                 };
 
@@ -37,6 +39,7 @@ public abstract class PlayerBaseState : State
 
                 if (hitCount > 0)
                 {
+                    wasBlocked = true;
                     const float skinWidth = 0.01f;
                     displacement = displacement.normalized
                         * Mathf.Max(0f, movementHits[0].distance - skinWidth);
@@ -44,9 +47,10 @@ public abstract class PlayerBaseState : State
             }
 
             rigidbody.MovePosition(rigidbody.position + displacement);
-            return;
+            return wasBlocked;
         }
 
         playerStateMachine.characterGameObject.transform.position += (Vector3)displacement;
+        return false;
     }
 }

@@ -7,6 +7,8 @@ public class PlayerMovementState : PlayerBaseState
     private float lastgroundSpeed;
     private bool runToRollTransition = false;
     private Vector2 lookInput;
+    private Vector2 previousSurfaceTangent = Vector2.right;
+
     public PlayerMovementState(PlayerStateMachine playerStateMachine) : base(playerStateMachine)
     {
     }
@@ -14,6 +16,7 @@ public class PlayerMovementState : PlayerBaseState
     public override void Enter()
     {
         playerStateMachine.isBall = false;
+        previousSurfaceTangent = playerStateMachine.characterGameObject.transform.right;
         playerStateMachine.inputReader.JumpPressedEvent += OnJumpOrSpin;
         playerStateMachine.animatorController.SetBool("Grounded", true);
         playerStateMachine.animatorController.SetBool("Braking", false);
@@ -88,10 +91,11 @@ public class PlayerMovementState : PlayerBaseState
             Vector2 normal = collision.SurfaceNormal;
             Vector2 tangent = Vector2.Perpendicular(normal);
 
-            if (Vector2.Dot(tangent, playerStateMachine.characterGameObject.transform.right) < 0f)
+            if (Vector2.Dot(tangent, previousSurfaceTangent) < 0f)
             {
                 tangent = -tangent;
             }
+            previousSurfaceTangent = tangent;
 
             Vector2 input = CalculateMovement2D();
 
@@ -120,37 +124,22 @@ public class PlayerMovementState : PlayerBaseState
 
 
             Vector2 intendedDisplacement = tangent * playerStateMachine.groundSpeed * fixedDeltaTime;
-            // Update the ground mode first.
-            collision.RefreshSensors(intendedDisplacement);
 
-            // Get current-frame push information before reading it.
+            // Check for walls FIRST, using the current position.
             collision.RefreshPushSensors(intendedDisplacement);
-            // A horizontal ray pointing into the current supporting wall // should not stop surface movement.
-            bool leftIsGroundSupport = collision.isGrounded && collision.CurrentSurfaceState == CollisionCheck.SurfaceState.WALL_L;
 
-            bool rightIsGroundSupport = collision.isGrounded && collision.CurrentSurfaceState == CollisionCheck.SurfaceState.WALL_R;
+            bool wallAhead =
+                (playerStateMachine.groundSpeed > 0f && collision.IsTouchingWallRight) ||
+                (playerStateMachine.groundSpeed < 0f && collision.IsTouchingWallLeft);
 
-            bool displacementWasClamped = false;
-
-            if (intendedDisplacement.x > 0f && collision.IsTouchingWallRight && !rightIsGroundSupport && collision.PushDistanceRight < intendedDisplacement.x)
+            if (wallAhead)
             {
-                intendedDisplacement.x = collision.PushDistanceRight;
                 playerStateMachine.groundSpeed = 0f;
-                displacementWasClamped = true;
-            }
-            else if (intendedDisplacement.x < 0f && collision.IsTouchingWallLeft && !leftIsGroundSupport && collision.PushDistanceLeft < -intendedDisplacement.x)
-            {
-                intendedDisplacement.x = -collision.PushDistanceLeft;
-                playerStateMachine.groundSpeed = 0f;
-                displacementWasClamped = true;
+                intendedDisplacement = Vector2.zero;
             }
 
-            // If an actual obstacle changed the destination,
-            // refresh the ground sensors using the corrected displacement.
-            if (displacementWasClamped)
-            {
-                collision.RefreshSensors(intendedDisplacement);
-            }
+            // Only now predict ground sensors, from the clamped move.
+            collision.RefreshSensors(intendedDisplacement);
 
             if (!collision.isGrounded)
             {
@@ -177,10 +166,13 @@ public class PlayerMovementState : PlayerBaseState
 
             Vector2 snapCorrection =
                 ground.castDirection * snapAmount;
-
+            
             Vector2 finalDisplacement =
                 intendedDisplacement + snapCorrection;
 
+            // Wall and support collisions are handled by the push sensors and
+            // ground correction above. The rigidbody cast can see the supporting
+            // terrain in the snap direction and must not cancel ground momentum.
             MoveInPhysicsStep(finalDisplacement / fixedDeltaTime, fixedDeltaTime);
 
             AlignToSurface(fixedDeltaTime);
@@ -302,6 +294,8 @@ public class PlayerMovementState : PlayerBaseState
             playerStateMachine.groundSpeed,
             -playerStateMachine.maxMomentumSpeed,
             playerStateMachine.maxMomentumSpeed);
+
+            Debug.Log( $"GroundSpeed:{playerStateMachine.groundSpeed} " + $"Input:{input} " + $"Tangent:{surfaceTangent}");
     }
 
     private void AlignToSurface(float deltaTime)

@@ -68,6 +68,21 @@ public class PlayerJumpState : PlayerBaseState
         Vector2 finalMovement = tangentMovement
             + surfaceNormal * playerStateMachine.forceReciever.verticalVelocity;
 
+        CollisionCheck collision = playerStateMachine.collisionCheck;
+        Vector2 intendedDisplacement = finalMovement * fixedDeltaTime;
+        collision.RefreshPushSensors(intendedDisplacement);
+
+        bool wallAhead =
+            (intendedDisplacement.x > 0f && collision.IsTouchingWallRight) ||
+            (intendedDisplacement.x < 0f && collision.IsTouchingWallLeft);
+
+        if (wallAhead)
+        {
+            finalMovement.x = 0f;
+            tangentMovement = Vector2.zero;
+            playerStateMachine.airborneHorizontalVelocity = Vector2.zero;
+        }
+
         MoveInPhysicsStep(finalMovement, fixedDeltaTime);
 
         // Rising → Falling transition

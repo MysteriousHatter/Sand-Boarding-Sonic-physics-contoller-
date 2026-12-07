@@ -68,19 +68,6 @@ public class PlayerAirState : PlayerBaseState
             collision.EnableGroundSensors();
         }
 
-        collision.RefreshPushSensors(intendedDisplacement);
-
-        if (intendedDisplacement.x > 0f && collision.IsTouchingWallRight && collision.PushDistanceRight < intendedDisplacement.x)
-        {
-            intendedDisplacement.x = collision.PushDistanceRight;
-            airVelocity.x = 0f;
-        }
-        else if (intendedDisplacement.x < 0f && collision.IsTouchingWallLeft && collision.PushDistanceLeft < -intendedDisplacement.x)
-        {
-            intendedDisplacement.x = -collision.PushDistanceLeft;
-            airVelocity.x = 0f;
-        }
-
                 // Only worth checking for a head-bump while still moving upward.
         if (playerStateMachine.forceReciever.verticalVelocity > 0f)
         {

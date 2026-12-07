@@ -1,6 +1,7 @@
 using UnityEngine;
 using UnityEngine.Serialization;
 using System.Collections.Generic;
+using System;
 
 
 public struct SensorContact
@@ -29,12 +30,13 @@ public class CollisionCheck : MonoBehaviour
     RaycastHit2D ceilingHit1;
     RaycastHit2D ceilingHit2;
 
-    [SerializeField] private LayerMask groundLayer;
+    [SerializeField] public LayerMask groundLayer;
     [SerializeField] private Transform raycastOrigin;
     [SerializeField] private float raycastHorizontalDistance = 0.1f;
     [SerializeField] private float groundSensorVerticalOffset;
     [SerializeField] private PlayerStateMachine playerStateMachine;
     [SerializeField, Min(0f)] private float raycastVerticalDistance = 1f;
+    [SerializeField] private float maxGroundAngle = 45f;
     [SerializeField] private float rayCastDistance = 0.1f;
     [SerializeField] private float ceilingSensorVerticalOffset = 0.5f;
     [SerializeField, Min(0f)] private float sensorSwitchTolerance = 0.05f;
@@ -49,7 +51,10 @@ public class CollisionCheck : MonoBehaviour
     [SerializeField, Min(0f)] private float standingWidth = 0.5f;
     [SerializeField] private Vector2 hitboxCenterOffset;
     [SerializeField] private float pushSensorHeight = 0.3f; // vertical offset above raycastOrigin, along world up
-    [SerializeField, Range(0f, 15f)] private float pushSensorAngleTolerance = 5f; // slack around 0/90/180/270
+    [SerializeField, Min(0f), Tooltip("Offset the push sensor down along the surface normal. 0.0625 units is 8 pixels at 128 pixels per unit.")]
+    private float pushSensorDownOffset = 8f / 128f;
+    // Tolerance in degrees for wall detection: allows surfaces within this angle of vertical (90°/270°) to count as walls.
+    [SerializeField, Range(0f, 15f)] private float pushSensorAngleTolerance = 5f;
     [SerializeField, Range(-1f, 1f)] private float floorAlignmentThreshold = 0.3f;
     [SerializeField, Min(0f)]
     private float normalBlendDistance = 0.25f;
@@ -84,6 +89,8 @@ public class CollisionCheck : MonoBehaviour
     public bool IsTouchingWallRight { get; private set; }
     public float PushDistanceLeft { get; private set; } = float.PositiveInfinity;
     public float PushDistanceRight { get; private set; } = float.PositiveInfinity;
+    [SerializeField, Range(30f, 90f)] private float wallMinRelativeAngle = 60f;
+    public float wallRadius = 2f;
 
     public float SurfaceOffset => movementSurfaceOffset;
     public float RollingSurfaceOffset => rollingSurfaceOffset;
@@ -119,12 +126,7 @@ public class CollisionCheck : MonoBehaviour
         CastGroundSensors(predictedOffset);
     }
 
-    // Push sensors: a pair of horizontal rays (left/right) that catch a
-    // genuine wall directly ahead of the character, since the ground/ceiling
-    // sensors only ever look down or up and have nothing checking the
-    // direction of travel. Without this, a wall the character runs into
-    // (rather than walks up) is simply never detected until it's already
-    // been driven through.
+    // Push sensors: a pair of rays aligned to the current surface tangent.
     public void RefreshPushSensors(Vector2 predictedOffset)
     {
         if (raycastOrigin == null)
@@ -134,6 +136,7 @@ public class CollisionCheck : MonoBehaviour
 
         CastPushSensors(predictedOffset);
     }
+
 
     // Separate from RefreshSensors: ground sensors track the floor/wall/ceiling
     // quadrant and always run. Ceiling (head-bump) sensors are a simple pair of
@@ -275,16 +278,18 @@ public class CollisionCheck : MonoBehaviour
 
         // A valid surface normal should generally face against
         // the direction in which the sensor was cast.
-        float alignment = Vector2.Dot(
-            contact.normal.normalized,
-            -castDirection.normalized);
-
-        if (alignment < floorAlignmentThreshold)
+        if (!IsValidGround(contact.normal))
         {
             return false;
         }
-
         return contact.signedDistance >= -penetrationRecoveryDistance && contact.signedDistance <= movementSurfaceOffset + maxGroundSnapDistance;
+    }
+
+    private bool IsValidGround(Vector2 surfaceNormal)
+    {
+            float minGroundDot = Mathf.Cos(maxGroundAngle * Mathf.Deg2Rad);
+
+            return Vector2.Dot(surfaceNormal.normalized, Vector2.up) >= minGroundDot;
     }
 
     private void SelectGroundSensors(SensorContact sensorA, SensorContact sensorB, Vector2 castDirection)
@@ -337,6 +342,8 @@ public class CollisionCheck : MonoBehaviour
             chooseA = sensorA.hit;
         }
 
+        
+
         PrimaryGroundSensor = chooseA ? sensorA : sensorB;
         SecondaryGroundSensor = chooseA ? sensorB : sensorA;
         isGrounded = true;
@@ -384,7 +391,7 @@ public class CollisionCheck : MonoBehaviour
 
     private void CastPushSensors(Vector2 intendedDisplacement)
     {
-        Vector2 anchor = (Vector2)raycastOrigin.position + Vector2.up * pushSensorHeight;
+        Vector2 anchor = GetPushSensorAnchor();
 
         // Cast from the CURRENT position, not the predicted destination -
         // otherwise the ray starts on the far side of anything in the travel
@@ -396,15 +403,46 @@ public class CollisionCheck : MonoBehaviour
         float rightLength = Mathf.Max(pushRayDistance, Mathf.Max(0f, intendedDisplacement.x));
         float leftLength = Mathf.Max(pushRayDistance, Mathf.Max(0f, -intendedDisplacement.x));
 
-        pushHitLeft = Physics2D.Raycast(anchor, Vector2.left, leftLength, groundLayer);
-        pushHitRight = Physics2D.Raycast(anchor, Vector2.right, rightLength, groundLayer);
+        Vector2 leftDir = Vector2.left;
+        Vector2 rightDir = Vector2.right;
+
+        pushHitLeft = Physics2D.Raycast(anchor, leftDir, leftLength, groundLayer);
+        pushHitRight = Physics2D.Raycast(anchor, rightDir, rightLength, groundLayer);
+
+
 
         IsTouchingWallLeft = IsGenuineWall(pushHitLeft);
         IsTouchingWallRight = IsGenuineWall(pushHitRight);
 
-        const float pushSkin = 0.02f;
-        PushDistanceLeft = IsTouchingWallLeft ? Mathf.Max(0f, pushHitLeft.distance - pushSkin) : float.PositiveInfinity;
-        PushDistanceRight = IsTouchingWallRight ? Mathf.Max(0f, pushHitRight.distance - pushSkin) : float.PositiveInfinity;
+        if(IsTouchingWallLeft)
+        {
+            Debug.Log("Touching Wall Left");
+            PushDistanceLeft = pushHitLeft.distance;
+        }
+        else
+        {
+            PushDistanceLeft = float.PositiveInfinity;
+        }
+        if(IsTouchingWallRight)
+        {
+            Debug.Log("Touching Wall Right");
+            PushDistanceRight = pushHitRight.distance;
+        }
+        else
+        {
+            PushDistanceRight = float.PositiveInfinity;
+        }
+    }
+
+    private Vector2 GetPushSensorAnchor()
+    {
+        Vector2 normal = SurfaceNormal.sqrMagnitude > 0f
+            ? SurfaceNormal.normalized
+            : Vector2.up;
+
+        return (Vector2)raycastOrigin.position
+            + Vector2.up * pushSensorHeight
+            - normal * pushSensorDownOffset;
     }
 
         // Only treat a push-sensor hit as a wall worth blocking on if its
@@ -419,8 +457,8 @@ public class CollisionCheck : MonoBehaviour
             return false;
         }
 
-        float angleFromVertical = Vector2.Angle(hit.normal, Vector2.up) - 90f;
-        return Mathf.Abs(angleFromVertical) <= pushSensorAngleTolerance;
+        float angleFromVertical = Vector2.Angle(hit.normal, Vector2.up);
+        return Mathf.Abs(angleFromVertical - 90f) <= pushSensorAngleTolerance;
     }
 
     private SensorContact CastSignedSensor(Vector2 anchor, Vector2 direction)
@@ -576,12 +614,8 @@ private void OnDrawGizmos()
 
     DrawCeilingSensorGizmo(ceilingAnchorB, ceilingHit2);
 
-      // Push sensors fire horizontally left/right from a single anchor point
-    // at pushSensorHeight above raycastOrigin, independent of the current
-    // ground quadrant.
-    Vector2 pushAnchor =
-        (Vector2)raycastOrigin.position
-        + Vector2.up * pushSensorHeight;
+    // Push sensors use the same horizontal directions as CastPushSensors.
+    Vector2 pushAnchor = GetPushSensorAnchor();
 
     Gizmos.color = Color.white;
     Gizmos.DrawLine(raycastOrigin.position, pushAnchor);
